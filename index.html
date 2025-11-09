@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Local Message Dashboard</title>
+<style>
+  body {
+    font-family:"Poppins",Arial,sans-serif;
+    background:linear-gradient(135deg,#d7f3e3,#f8fff9);
+    color:#333;
+    padding:30px;
+  }
+  h2{text-align:center;font-weight:700;color:#006a4e;margin-bottom:25px;}
+  .section{background:#fff;border-radius:12px;padding:20px;margin-bottom:25px;box-shadow:0 4px 15px rgba(0,0,0,0.08);}
+  input[type="text"],input[type="date"]{padding:10px;border:2px solid #a3d6b8;border-radius:8px;font-size:14px;}
+  button{background:#00a67d;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;}
+  button:hover{background:#008c68;}
+  .toggleBtn{display:block;margin-bottom:10px;}
+  .userRow{margin:10px 0;padding:8px;border-bottom:1px solid #e6f2ec;}
+  .msg{border-bottom:1px solid #e9f5ef;padding:15px 10px;font-size:15px;line-height:1.4em;}
+  .msg strong{color:#008c68;font-size:16px;}
+  .msg small{color:#777;font-size:13px;margin-left:6px;}
+  .msgText{margin-top:4px;padding-left:8px;}
+  #messages{max-height:70vh;overflow-y:auto;border-top:2px solid #c2ead6;padding-top:10px;background:#fcfffc;border-radius:10px;}
+  .dangerBtn{background:#e74c3c;}
+  .dangerBtn:hover{background:#c0392b;}
+  .filterBox{margin-bottom:10px;}
+  .dropdownGroup{display:flex;gap:10px;}
+  .userFilterDropdown,.manageDropdown,.dateFilterDropdown{
+    position:relative;display:inline-block;
+  }
+  .dropdownPanel{
+    display:none;
+    position:absolute;
+    right:0;
+    top:35px;
+    background:#fff;
+    border:2px solid #a3d6b8;
+    border-radius:10px;
+    padding:10px;
+    box-shadow:0 4px 10px rgba(0,0,0,0.15);
+    max-height:220px;
+    overflow-y:auto;
+    z-index:10;
+  }
+  .dropdownPanel label{display:block;margin:4px 0;}
+</style>
+</head>
+<body>
+
+<h2>💬 Local Message Dashboard</h2>
+
+<!-- Add User -->
+<div class="section">
+  <button class="toggleBtn" onclick="toggleAddUser()">➕ Add User</button>
+  <div id="addUserBox" style="display:none;">
+    <input type="text" id="nameInput" placeholder="Enter user name">
+    <button onclick="addUser()">Add</button>
+  </div>
+</div>
+
+<!-- Users Section -->
+<div class="section" id="userListSection">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <h3>👥 Users & Messages</h3>
+    <div class="dropdownGroup">
+      <!-- Filter Users -->
+      <div class="userFilterDropdown">
+        <button onclick="toggleUserFilter()">🔽 Filter Users</button>
+        <div class="dropdownPanel" id="userFilterDropdownPanel"></div>
+      </div>
+      <!-- Manage Users -->
+      <div class="manageDropdown">
+        <button onclick="toggleManageDropdown()">🔽 Manage Users</button>
+        <div class="dropdownPanel" id="manageDropdownPanel">
+          <div id="userManageList"></div>
+          <button class="dangerBtn" style="margin-top:8px;" onclick="deleteSelectedUsers()">Delete Selected</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="userList"></div>
+</div>
+
+<!-- All Messages -->
+<div class="section" style="width:100%;">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <h3>📜 All Messages</h3>
+    <div class="dateFilterDropdown">
+      <button onclick="toggleDateFilter()">📅 Date Range</button>
+      <div class="dropdownPanel" id="dateFilterDropdownPanel">
+        <label>From: <input type="date" id="fromDate"></label>
+        <label>To: <input type="date" id="toDate"></label>
+        <button onclick="applyDateFilter()">Apply</button>
+        <button onclick="clearDateFilter()">Clear</button>
+      </div>
+    </div>
+  </div>
+  <div class="filterBox">
+    <input type="text" id="messageNameFilter" placeholder="Filter by name..." oninput="renderMessages()">
+  </div>
+  <div id="messages"></div>
+</div>
+
+<script>
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let messages = JSON.parse(localStorage.getItem("messages")) || [];
+let selectedUserFilters = [];
+let dateRange = {from:null,to:null};
+
+function saveData(){
+  localStorage.setItem("users",JSON.stringify(users));
+  localStorage.setItem("messages",JSON.stringify(messages));
+}
+
+function toggleAddUser(){
+  const box=document.getElementById("addUserBox");
+  box.style.display=(box.style.display==="none")?"block":"none";
+}
+
+function addUser(){
+  const name=document.getElementById("nameInput").value.trim();
+  if(!name)return alert("Please enter a name!");
+  if(users.includes(name))return alert("This name already exists!");
+  users.push(name);
+  document.getElementById("nameInput").value="";
+  saveData();
+  renderUsers();
+  renderUserFilterDropdown();
+  renderManageDropdown();
+}
+
+function renderUsers(){
+  const list=document.getElementById("userList");
+  list.innerHTML="";
+  let filteredUsers=users;
+  if(selectedUserFilters.length>0)filteredUsers=users.filter(u=>selectedUserFilters.includes(u));
+  filteredUsers.forEach(name=>{
+    const div=document.createElement("div");
+    div.className="userRow";
+    div.innerHTML=`<strong>${name}</strong> :
+      <input type="text" id="msg_${name}" placeholder="Write message...">
+      <button onclick="sendMessage('${name}')">Send</button>`;
+    list.appendChild(div);
+  });
+  if(filteredUsers.length===0){list.innerHTML="<p>No users selected.</p>";}
+}
+
+function toggleUserFilter(){
+  const p=document.getElementById("userFilterDropdownPanel");
+  p.style.display=(p.style.display==="none"||p.style.display==="")?"block":"none";
+  renderUserFilterDropdown();
+}
+
+function renderUserFilterDropdown(){
+  const p=document.getElementById("userFilterDropdownPanel");
+  p.innerHTML="";
+  if(users.length===0){p.innerHTML="<p>No users available.</p>";return;}
+  users.forEach(name=>{
+    const checked=selectedUserFilters.includes(name)?"checked":"";
+    const label=document.createElement("label");
+    label.innerHTML=`<input type="checkbox" value="${name}" ${checked} onchange="updateUserFilter()"> ${name}`;
+    p.appendChild(label);
+  });
+}
+
+function updateUserFilter(){
+  const checkedBoxes=document.querySelectorAll("#userFilterDropdownPanel input[type='checkbox']:checked");
+  selectedUserFilters=Array.from(checkedBoxes).map(c=>c.value);
+  renderUsers();
+}
+
+function toggleManageDropdown(){
+  const p=document.getElementById("manageDropdownPanel");
+  p.style.display=(p.style.display==="none"||p.style.display==="")?"block":"none";
+  renderManageDropdown();
+}
+
+function renderManageDropdown(){
+  const container=document.getElementById("userManageList");
+  container.innerHTML="";
+  if(users.length===0){container.innerHTML="<p>No users found.</p>";return;}
+  users.forEach(name=>{
+    const label=document.createElement("label");
+    label.innerHTML=`<input type="checkbox" value="${name}"> ${name}`;
+    container.appendChild(label);
+  });
+}
+
+function deleteSelectedUsers(){
+  const checkboxes=document.querySelectorAll("#userManageList input[type='checkbox']:checked");
+  if(checkboxes.length===0)return alert("Please select at least one user!");
+  const selectedNames=Array.from(checkboxes).map(c=>c.value);
+  if(!confirm(`Delete ${selectedNames.length} selected user(s)?`))return;
+  users=users.filter(u=>!selectedNames.includes(u));
+  saveData();
+  renderUsers();renderUserFilterDropdown();renderManageDropdown();
+}
+
+function sendMessage(name){
+  const input=document.getElementById(`msg_${name}`);
+  const text=input.value.trim();
+  if(!text)return alert("Please write a message!");
+  const now=new Date();
+  const time=now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:true});
+  const date=now.toISOString().slice(0,10);
+  messages.push({name,text,time,date});
+  saveData();
+  input.value="";
+  renderMessages();
+}
+
+function toggleDateFilter(){
+  const p=document.getElementById("dateFilterDropdownPanel");
+  p.style.display=(p.style.display==="none"||p.style.display==="")?"block":"none";
+}
+
+function applyDateFilter(){
+  dateRange.from=document.getElementById("fromDate").value||null;
+  dateRange.to=document.getElementById("toDate").value||null;
+  renderMessages();
+}
+function clearDateFilter(){
+  dateRange.from=null;dateRange.to=null;
+  document.getElementById("fromDate").value="";
+  document.getElementById("toDate").value="";
+  renderMessages();
+}
+
+function renderMessages(){
+  const c=document.getElementById("messages");
+  c.innerHTML="";
+  const nameFilter=document.getElementById("messageNameFilter").value.trim().toLowerCase();
+  let filtered=[...messages];
+  if(nameFilter)filtered=filtered.filter(m=>m.name.toLowerCase().includes(nameFilter));
+  if(dateRange.from&&dateRange.to)filtered=filtered.filter(m=>m.date>=dateRange.from&&m.date<=dateRange.to);
+  const reversed=[...filtered].reverse();
+  reversed.forEach(m=>{
+    const div=document.createElement("div");
+    div.className="msg";
+    div.innerHTML=`<div><strong>${m.name}</strong> <small>${m.date} ${m.time}</small></div>
+                   <div class="msgText">${m.text}</div>`;
+    c.appendChild(div);
+  });
+  if(reversed.length===0)c.innerHTML="<p>No messages found.</p>";
+}
+
+renderUsers();renderMessages();renderManageDropdown();
+</script>
+
+</body>
+</html>
